@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>IoT Temp & Humidity Dashboard — Ready</title>
+  <style>
+    :root{--bg:#f5f7fb;--card:#fff;--muted:#666;--accent:#2b7be4}
+    body{font-family:Inter,Arial,Helvetica,sans-serif;background:var(--bg);margin:0;padding:20px;color:#102a43}
+    .wrap{max-width:980px;margin:0 auto}
+    header{display:flex;align-items:center;gap:16px}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+    .card{background:var(--card);border-radius:10px;box-shadow:0 6px 18px rgba(16,42,67,0.06);padding:16px}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:16px;margin-top:16px}
+    .bigvals{display:flex;gap:12px;flex-direction:column}
+    .value{background:linear-gradient(180deg,#fff,#fbfdff);border-radius:8px;padding:14px;text-align:center}
+    .valnum{font-size:48px;font-weight:700}
+    .sub{color:var(--muted);font-size:13px}
+    .log{height:180px;overflow:auto;background:#fbfcff;border-radius:8px;padding:8px;font-family:monospace;font-size:13px}
+    .form-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+    label{font-size:13px;color:var(--muted);width:120px}
+    input[type=text], input[type=password]{flex:1;padding:8px;border-radius:6px;border:1px solid #e3e8ef}
+    button{background:var(--accent);color:white;border:none;padding:8px 12px;border-radius:8px;cursor:pointer}
+    button.secondary{background:#e6eefc;color:var(--accent)}
+    .small{font-size:13px;padding:6px 8px}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+    @media(max-width:900px){ .grid{grid-template-columns:1fr} .controls{flex-direction:column} label{width:110px} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>IoT Temp & Humidity Dashboard (พร้อมใช้งาน)</h1>
+    </header>
+
+    <div class="card" style="margin-top:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <div style="font-weight:600">Web MQTT (WebSocket)</div>
+          <div class="sub">เชื่อมต่อ broker ผ่าน WebSocket และแสดงค่าแบบสด</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button id="connectBtn" class="small">Connect</button>
+          <button id="disconnectBtn" class="small secondary">Disconnect</button>
+          <button id="demoBtn" class="small secondary">Demo (จำลอง)</button>
+        </div>
+      </div>
+
+      <div class="controls" style="margin-top:12px">
+        <div style="flex:1;min-width:260px" class="card">
+          <div class="form-row"><label>Broker URL</label><input id="brokerInput" type="text" value="wss://broker.hivemq.com:8884/mqtt"></div>
+          <div class="form-row"><label>Topic</label><input id="topicInput" type="text" value="wokwi/home/room1/sensor"></div>
+          <div class="form-row"><label>Client ID</label><input id="clientIdInput" type="text" value=""></div>
+          <div class="form-row"><label>User / Pass</label><input id="userInput" type="text" placeholder="(optional)"></div>
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <button id="saveSettings" class="small secondary">บันทึกการตั้งค่า</button>
+            <button id="clearStorage" class="small">ล้างข้อมูลที่บันทึก</button>
+          </div>
+          <div style="margin-top:8px" class="sub">หมายเหตุ: ถ้าเว็บไซต์โหลดด้วย HTTPS ให้ใช้ <strong>wss://</strong> (secure websocket) มิฉะนั้น browser จะบล็อกการเชื่อมต่อ</div>
+        </div>
+
+        <div style="min-width:300px">
+          <div class="card" style="margin-bottom:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div style="font-weight:600">ปัจจุบัน</div>
+              <div class="sub" id="lastTs">--</div>
+            </div>
+            <div style="display:flex;gap:12px;margin-top:12px">
+              <div style="flex:1" class="value">
+                <div class="sub">Temperature</div>
+                <div id="tempVal" class="valnum">-- °C</div>
+              </div>
+              <div style="flex:1" class="value">
+                <div class="sub">Humidity</div>
+                <div id="humVal" class="valnum">-- %</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:12px">
+              <button id="exportCsv" class="small secondary">Export CSV</button>
+              <button id="clearLogBtn" class="small">Clear Log</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="font-weight:600;margin-bottom:8px">Log (ข้อความ)</div>
+            <div id="log" class="log"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <canvas id="chart" height="220"></canvas>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:8px">คำแนะนำการใช้งานด่วน</div>
+          <ol style="padding-left:18px;margin:0">
+            <li>ใส่ Broker URL (ตัวอย่าง: <code>wss://broker.hivemq.com:8884/mqtt</code>) และ topic ที่ ESP ส่ง</li>
+            <li>กด Connect แล้วรอสถานะ "connected" ใน log</li>
+            <li>ถ้าไม่มีฮาร์ดแวร์ ให้กด <strong>Demo</strong> เพื่อทดสอบการทำงาน</li>
+            <li>หากหน้าเว็บโหลดด้วย HTTPS ให้ใช้ <strong>wss://</strong> เท่านั้น</li>
+          </ol>
+          <div style="margin-top:12px">
+            <div style="font-weight:600">ปุ่มพิเศษ</div>
+            <ul style="padding-left:18px;margin:6px 0 0 0">
+              <li><strong>Save settings</strong> — บันทึก broker/topic ใน localStorage</li>
+              <li><strong>Export CSV</strong> — ดาวน์โหลดข้อมูลที่เก็บไว้</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="sub">ไฟล์โปรเจคในชุดนี้พร้อมใช้งาน: ESP8266 (Arduino) + เว็บแดชบอร์ด (static). ดู README ในโฟลเดอร์สำหรับวิธี deploy บน GitHub Pages / Netlify.</footer>
+  </div>
+
+  <!-- Libraries -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+    // ======== Config & helpers ========
+    const DEFAULT_BROKER = 'wss://broker.hivemq.com:8884/mqtt';
+    const DEFAULT_TOPIC  = 'wokwi/home/room1/sensor';
+    const MAX_POINTS = 120;
+
+    const brokerInput = document.getElementById('brokerInput');
+    const topicInput  = document.getElementById('topicInput');
+    const clientIdInput = document.getElementById('clientIdInput');
+    const userInput = document.getElementById('userInput');
+    const connectBtn = document.getElementById('connectBtn');
+    const disconnectBtn = document.getElementById('disconnectBtn');
+    const demoBtn = document.getElementById('demoBtn');
+    const logEl = document.getElementById('log');
+    const tempEl = document.getElementById('tempVal');
+    const humEl = document.getElementById('humVal');
+    const lastTsEl = document.getElementById('lastTs');
+    const exportCsvBtn = document.getElementById('exportCsv');
+    const clearLogBtn = document.getElementById('clearLogBtn');
+    const saveSettingsBtn = document.getElementById('saveSettings');
+    const clearStorageBtn = document.getElementById('clearStorage');
+
+    // load saved
+    const saved = JSON.parse(localStorage.getItem('iot_dashboard_settings')||'{}');
+    brokerInput.value = saved.broker || DEFAULT_BROKER;
+    topicInput.value  = saved.topic  || DEFAULT_TOPIC;
+    clientIdInput.value = saved.clientId || '';
+    userInput.value = saved.user || '';
+
+    function log(s){
+      const t = new Date().toLocaleTimeString();
+      logEl.textContent = `[${t}] ${s}\n` + logEl.textContent;
+    }
+
+    // Chart setup
+    const ctx = document.getElementById('chart').getContext('2d');
+    const chartData = { labels: [], datasets: [
+      { label: 'Temperature (°C)', data: [], yAxisID:'y1', tension:0.2 },
+      { label: 'Humidity (%)', data: [], yAxisID:'y2', tension:0.2 }
+    ]};
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: chartData,
+      options: {
+        animation:false,
+        scales: {
+          x: { display: true, ticks: { maxTicksLimit: 8 } },
+          y1: { type:'linear', position:'left', title:{display:true,text:'°C'} },
+          y2: { type:'linear', position:'right', title:{display:true,text:'%'} , grid:{drawOnChartArea:false} }
+        }
+      }
+    });
+
+    // Data store
+    let store = JSON.parse(localStorage.getItem('iot_dashboard_data')||'[]');
+
+    function pushData(t, temp, hum){
+      const ts = new Date(t);
+      store.unshift({ts:ts.toISOString(), temp:temp, hum:hum});
+      if(store.length > 2000) store = store.slice(0,2000);
+      localStorage.setItem('iot_dashboard_data', JSON.stringify(store));
+      // update UI
+      tempEl.textContent = (temp !== null ? Number(temp).toFixed(1) + ' °C' : '--');
+      humEl.textContent  = (hum !== null ? Number(hum).toFixed(1) + ' %' : '--');
+      lastTsEl.textContent = ts.toLocaleString();
+      // update chart
+      chart.data.labels.unshift(ts.toLocaleTimeString());
+      chart.data.datasets[0].data.unshift(temp);
+      chart.data.datasets[1].data.unshift(hum);
+      // keep size
+      while(chart.data.labels.length > MAX_POINTS) { chart.data.labels.pop(); }
+      while(chart.data.datasets[0].data.length > MAX_POINTS) chart.data.datasets[0].data.pop();
+      while(chart.data.datasets[1].data.length > MAX_POINTS) chart.data.datasets[1].data.pop();
+      chart.update();
+    }
+
+    // Restore last 60 points to chart on load
+    (function restoreChart(){
+      if(store.length){
+        const recent = store.slice(0, MAX_POINTS).reverse();
+        chart.data.labels = recent.map(r => new Date(r.ts).toLocaleTimeString());
+        chart.data.datasets[0].data = recent.map(r => r.temp);
+        chart.data.datasets[1].data = recent.map(r => r.hum);
+        if(recent.length){
+          const r = recent[recent.length-1];
+          tempEl.textContent = (r.temp!==null?Number(r.temp).toFixed(1)+' °C':'--');
+          humEl.textContent = (r.hum!==null?Number(r.hum).toFixed(1)+' %':'--');
+          lastTsEl.textContent = new Date(r.ts).toLocaleString();
+        }
+        chart.update();
+      }
+    })();
+
+    // MQTT client
+    let client = null;
+    function connect(){
+      const broker = brokerInput.value.trim() || DEFAULT_BROKER;
+      const topic = topicInput.value.trim() || DEFAULT_TOPIC;
+      const clientId = clientIdInput.value.trim() || 'webclient-' + Math.random().toString(16).slice(2,10);
+      const opts = { clientId: clientId, reconnectPeriod: 4000 };
+      const user = userInput.value.trim();
+      if(user) opts.username = user;
+      log('Connecting to ' + broker + ' ...');
+      try{
+        client = mqtt.connect(broker, opts);
+      }catch(e){
+        log('Connect error: ' + e);
+        return;
+      }
+      client.on('connect', function(){ log('connected'); client.subscribe(topic, function(err){ if(!err) log('subscribed ' + topic); else log('subscribe error ' + err); }); });
+      client.on('message', function(t, payload){
+        const s = payload.toString();
+        log('msg ' + t + ' : ' + s);
+        try{
+          const obj = JSON.parse(s);
+          const ts = obj.ts ? (isNaN(obj.ts) ? new Date(obj.ts) : new Date(obj.ts*1000)) : new Date();
+          const temp = ('temp' in obj) ? Number(obj.temp) : null;
+          const hum  = ('hum'  in obj) ? Number(obj.hum)  : null;
+          pushData(ts, temp, hum);
+        }catch(e){
+          log('JSON parse error: ' + e);
+        }
+      });
+      client.on('error', function(err){ log('MQTT error: ' + err); });
+      client.on('close', function(){ log('MQTT disconnected'); });
+    }
+
+    function disconnect(){
+      if(client){ client.end(true); client = null; log('client ended'); }
+    }
+
+    // Demo simulator
+    let demoTimer = null;
+    function startDemo(){
+      if(demoTimer) return;
+      log('Starting demo data (simulated)');
+      demoTimer = setInterval(() => {
+        const t = new Date();
+        const temp = 22 + Math.sin(Date.now()/60000)*2 + (Math.random()-0.5);
+        const hum  = 48 + Math.cos(Date.now()/45000)*6 + (Math.random()-0.5)*3;
+        const payload = JSON.stringify({temp: Number(temp.toFixed(1)), hum: Number(hum.toFixed(1)), ts: Math.floor(Date.now()/1000)});
+        log('demo -> ' + payload);
+        // feed to UI as if received
+        pushData(t, Number(temp.toFixed(1)), Number(hum.toFixed(1)));
+      }, 2500);
+    }
+    function stopDemo(){ if(demoTimer){ clearInterval(demoTimer); demoTimer=null; log('Demo stopped'); } }
+
+    // Buttons
+    connectBtn.onclick = () => { connect(); };
+    disconnectBtn.onclick = () => { disconnect(); };
+    demoBtn.onclick = () => {
+      if(demoTimer){ stopDemo(); demoBtn.textContent = 'Demo (จำลอง)'; }
+      else { startDemo(); demoBtn.textContent = 'Stop Demo'; }
+    };
+    clearLogBtn.onclick = () => { logEl.textContent=''; };
+    saveSettingsBtn.onclick = () => {
+      const settings = { broker: brokerInput.value.trim(), topic: topicInput.value.trim(), clientId: clientIdInput.value.trim(), user: userInput.value.trim() };
+      localStorage.setItem('iot_dashboard_settings', JSON.stringify(settings));
+      log('Settings saved');
+    };
+    clearStorageBtn.onclick = () => {
+      if(confirm('ลบข้อมูล (settings + stored data) ใน browser ใช่หรือไม่?')){ localStorage.removeItem('iot_dashboard_settings'); localStorage.removeItem('iot_dashboard_data'); store=[]; chart.data.labels=[]; chart.data.datasets[0].data=[]; chart.data.datasets[1].data=[]; chart.update(); log('Local storage cleared'); }
+    };
+    exportCsvBtn.onclick = () => {
+      if(!store.length){ alert('ไม่มีข้อมูลให้ดาวน์โหลด'); return; }
+      let csv = 'timestamp,temp,hum\n';
+      const s = store.slice().reverse();
+      for(const r of s) csv += `${r.ts},${r.temp},${r.hum}\n`;
+      const blob = new Blob([csv], {type:'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download='iot_data.csv'; document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    };
+
+    // allow enter key to connect
+    document.addEventListener('keydown', (e)=>{ if(e.key==='Enter') connect(); });
+
+    // auto-generate clientId if empty
+    if(!clientIdInput.value) clientIdInput.value = 'webclient-' + Math.random().toString(16).slice(2,8);
+
+    // Warn about mixed content when using ws:// on https page
+    if(location.protocol==='https:' && brokerInput.value.startsWith('ws://')){
+      log('Warning: this page is HTTPS — change broker to wss:// to avoid mixed-content blocking');
+    }
+
+    // initial log
+    log('Dashboard ready — กด Connect หรือ Demo เพื่อทดสอบ');
+  </script>
+</body>
+</html>
